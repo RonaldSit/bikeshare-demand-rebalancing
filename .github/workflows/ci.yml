@@ -1,0 +1,25 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      OMP_NUM_THREADS: "2"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Install
+        run: pip install -r requirements.txt
+      - name: Unit tests, then the whole pipeline on synthetic data
+        # Real raw data is several GB, so CI generates small files in both publishers'
+        # layouts and runs ingest -> dbt build (all data tests) -> analysis (quick mode).
+        run: make ci
