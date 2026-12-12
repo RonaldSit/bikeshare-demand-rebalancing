@@ -2,7 +2,7 @@
 # Downloads the 2024 public data for both cities into ${RAW_DIR:-data/raw}.
 #
 #   nyc/      Citi Bike monthly trip files (≈5.5 GB of zips), Citi Bike Data License Agreement
-#             https://s3.amazonaws.com/tripdata/  (licence: https://citibikenyc.com/data-sharing-policy)
+#             https://s3.amazonaws.com/tripdata/  (licence: https://ride.citibikenyc.com/data-sharing-policy)
 #   toronto/  Bike Share Toronto ridership 2024 (≈206 MB zip), Open Government Licence – Toronto
 #             https://open.toronto.ca/dataset/bike-share-toronto-ridership-data/
 #   weather/  NOAA ISD-Lite hourly + GHCN-Daily (public domain), NOAA open data on AWS
