@@ -1,0 +1,11 @@
+version: 2
+seeds:
+  - name: holidays
+    description: "Public holidays 2024 (US federal for New York; Ontario statutory plus the Civic Holiday for Toronto). Generated with the `holidays` package."
+    config:
+      column_types: {city: varchar, holiday_date: date, holiday_name: varchar}
+    columns:
+      - name: city
+        data_tests: [not_null, {accepted_values: {arguments: {values: ['nyc', 'toronto']}}}]
+      - name: holiday_date
+        data_tests: [not_null]

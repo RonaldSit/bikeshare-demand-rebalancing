@@ -1,0 +1,23 @@
+version: 2
+
+sources:
+  - name: interim
+    description: >
+      Parquet files written by `python -m bikeshare.ingest` and `python -m bikeshare.weather`
+      (one folder per city). Raw trip files are too large to load whole, so ingestion
+      aggregates them to station-hour flows first and records an audit of every filter.
+    meta:
+      external_location: "read_parquet('{{ var('interim_dir') }}/*/{name}.parquet', union_by_name=true)"
+    tables:
+      - name: station_hour
+        description: Departures and arrivals per station per local clock hour (only hours with activity).
+      - name: stations
+        description: One row per station id per city; most frequent name and median coordinates.
+      - name: weather_hourly
+        description: NOAA ISD-Lite temperature and wind, converted from UTC to local time.
+      - name: weather_daily
+        description: NOAA GHCN-Daily precipitation and snowfall, plus daily temperature summaries.
+      - name: audit
+        description: Rows read and dropped by each ingestion filter.
+        meta:
+          external_location: "read_json_auto('{{ var('interim_dir') }}/*/audit.json')"

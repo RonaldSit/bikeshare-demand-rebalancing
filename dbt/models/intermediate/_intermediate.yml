@@ -1,0 +1,22 @@
+version: 2
+
+models:
+  - name: int_station_activity
+    data_tests:
+      - unique_combination:
+          arguments: {columns: [city, station_id]}
+    columns:
+      - name: active_days
+        data_tests: [{value_in_range: {arguments: {min_value: 0, max_value: 366}}}]
+  - name: int_station_hour_grid
+    description: Zero-filled hour grid for modelled stations (8,784 hours in 2024).
+  - name: int_station_day_need
+    description: Bikes and docks each station must hold at 04:00 to serve the day's observed trips.
+    data_tests:
+      - unique_combination:
+          arguments: {columns: [city, station_id, op_date]}
+    columns:
+      - name: bikes_needed
+        data_tests: [not_null, {value_in_range: {arguments: {min_value: 0, max_value: 2000}}}]
+      - name: docks_needed
+        data_tests: [not_null, {value_in_range: {arguments: {min_value: 0, max_value: 2000}}}]

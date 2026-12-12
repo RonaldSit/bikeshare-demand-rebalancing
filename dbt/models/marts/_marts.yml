@@ -1,0 +1,55 @@
+version: 2
+
+models:
+  - name: dim_stations
+    description: Every station seen in the trip data, with activity and whether it is modelled.
+    data_tests:
+      - unique_combination:
+          arguments: {columns: [city, station_id]}
+    columns:
+      - name: activity_tier
+        data_tests:
+          - accepted_values:
+              arguments: {values: ['busiest quarter', 'middle half', 'quietest quarter', 'not modelled']}
+
+  - name: fct_station_hour
+    description: >
+      One row per modelled station per hour of 2024, zero-filled, with calendar and weather.
+      Training data for the hourly demand forecasts.
+    columns:
+      - name: station_id
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_stations'), field: station_id}
+      - name: hour_of_day
+        data_tests: [{value_in_range: {arguments: {min_value: 0, max_value: 23}}}]
+      - name: temp_c
+        data_tests: [not_null]
+      - name: day_precip_mm
+        data_tests: [not_null]
+
+  - name: fct_station_day
+    description: >
+      One row per modelled station per operating day (04:00 to 03:59): departures, arrivals and
+      the overnight targets bikes_needed and docks_needed. Training data for the rebalancing plan.
+    data_tests:
+      - unique_combination:
+          arguments: {columns: [city, station_id, op_date]}
+    columns:
+      - name: bikes_needed
+        description: Peak cumulative net outflow since 04:00, floored at 0.
+        data_tests: [not_null]
+      - name: docks_needed
+        description: Peak cumulative net inflow since 04:00, floored at 0.
+        data_tests: [not_null]
+      - name: precip_mm
+        data_tests: [not_null]
+
+  - name: mart_city_daily
+    description: City x day totals for the weather-sensitivity model and the dashboard.
+    data_tests:
+      - unique_combination:
+          arguments: {columns: [city, trip_date]}
+    columns:
+      - name: trips
+        data_tests: [not_null]
