@@ -4,14 +4,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bike-share demand forecasting and rebalancing: New York and Toronto</title>
+<meta name="claude:search" content="An interactive analytics dashboard on bike-share demand forecasting and overnight rebalancing for New York and Toronto. Readers switch city and bikes or docks, then hover line charts of shortfall by budget, a week of hourly forecasts with intervals, model error bars, rain effects and a station map. A clean white or dark data page in the style of a portfolio case study.">
 <style>
   :root {
     --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink2: #666666; --grid: #e7e7e7; --axis: #c2c2c2;
     --s1: #257de0; --s2: #f47230; --s3: #00b894; --ref: #666666; --band: rgba(37,125,224,0.16);
     --seq-lo: #cce3fd; --seq-hi: #0e3d7e; --good: #006c10; --bad: #c0392b; --border: #e3e3e3;
   }
+  :root[data-theme="dark"] {
+      --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink2: #9c9c9c; --grid: #303030; --axis: #474747;
+      --s1: #338ced; --s2: #e76624; --s3: #00a888; --ref: #9c9c9c; --band: rgba(51,140,237,0.22);
+      --seq-lo: #1757ac; --seq-hi: #cce3fd; --good: #53c556; --bad: #eb6263; --border: #2a2a2a;
+  }
   @media (prefers-color-scheme: dark) {
-    :root {
+    :root:not([data-theme="light"]) {
       --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink2: #9c9c9c; --grid: #303030; --axis: #474747;
       --s1: #338ced; --s2: #e76624; --s3: #00a888; --ref: #9c9c9c; --band: rgba(51,140,237,0.22);
       --seq-lo: #1757ac; --seq-hi: #cce3fd; --good: #53c556; --bad: #eb6263; --border: #2a2a2a;
@@ -20,7 +26,7 @@
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   main { max-width: 1240px; margin: 0 auto; padding: 28px 20px 48px; }
-  h1 { font-size: 24px; margin: 0 0 6px; letter-spacing: -0.01em; }
+  h1 { font-size: clamp(24px, 3.2vw, 34px); line-height: 1.1; margin: 0 0 8px; letter-spacing: -0.015em; max-width: 960px; }
   .lede { color: var(--ink2); margin: 0 0 18px; max-width: 880px; }
   .controls { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin: 0 0 18px; }
   .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--surface); }
@@ -66,7 +72,7 @@
 </head>
 <body>
 <main>
-  <h1>Bike-share demand forecasting and rebalancing</h1>
+  <h1 id="headline">Bike-share demand forecasting and rebalancing</h1>
   <p class="lede" id="lede"></p>
   <div class="controls">
     <div><span class="ctl-label">City</span><div class="seg" id="city-seg" role="group" aria-label="City"></div></div>
@@ -98,7 +104,7 @@
       <details><summary>Show as table</summary><div id="tier-table"></div></details>
     </div>
     <div class="card wide">
-      <h2 id="week-title">Hourly forecast for the busiest station, first test week</h2>
+      <h2 id="week-title">Hourly forecast for the busiest station, one summer week</h2>
       <p class="sub">Day-ahead forecast with its 80% prediction interval, against what happened and the same hour a week earlier</p>
       <div class="legend" id="week-legend"></div>
       <div class="chart" id="week"></div>
@@ -287,6 +293,9 @@ function render() {
   const H = C.hourly, Wg = C.weather;
   const cityName = CITY_NAMES[state.city];
 
+  document.getElementById("headline").textContent = red.point >= 0
+    ? `${cityName}: a station forecast cuts ${missWord} by ${fmt.pct(red.point)} at today's budget`
+    : `${cityName}: the station forecast does not beat the static plan for ${tname}`;
   document.getElementById("lede").textContent =
     `${DATA.year} trip data from Citi Bike (New York) and Bike Share Toronto, with NOAA weather. A day-ahead model forecasts each station's ` +
     `need for bikes and docks, and a 04:00 plan positions them. Every number below comes from months the model never saw.`;
@@ -429,6 +438,11 @@ function mapChart(C) {
   document.getElementById("map-sub").textContent =
     `Each dot is a modelled station, placed by its coordinates and shaded by average daily need for ${state.target === "bikes" ? "bikes" : "docks"} at 04:00 in the test months. ` +
     `Hover for the plan the static rule and the forecast would set.`;
+  if (st.length < 2) {
+    document.getElementById("map-legend").replaceChildren();
+    html("p", "This city's trip files carry no station coordinates, so there is no map. Station-level numbers are in outputs/station_plan_summary.csv.", box, "sub");
+    return;
+  }
   legend("map-legend", [{ name: "Low need", color: css("--seq-lo"), box: true }, { name: "High need", color: css("--seq-hi"), box: true }]);
   const lat0 = st.reduce((a, s) => a + s.lat, 0) / st.length, kx = Math.cos(lat0 * Math.PI / 180);
   const xs = st.map((s) => s.lng * kx), ys = st.map((s) => s.lat);
@@ -486,6 +500,7 @@ document.querySelectorAll("#target-seg button").forEach((b) => b.addEventListene
 }));
 let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(render, 150); });
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
+new MutationObserver(render).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 render();
 </script>
 </body>

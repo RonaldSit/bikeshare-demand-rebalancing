@@ -6,7 +6,7 @@ Backtested on 44.2 million Citi Bike trips in 2024, nine held-out months (April 
 
 ![Shortfall by overnight budget](outputs/figures/budget_curves.png)
 
-Interactive dashboard: built by `make dashboard` into `dashboard/index.html` (single file, opens offline).
+**Interactive dashboard:** [live version](https://claude.ai/artifact/2Tcta7p81hr3PfyXgxsqgs), or open `dashboard/index.html` (one self-contained file, rebuilt by `make dashboard`).
 
 ## Business questions and answers
 
