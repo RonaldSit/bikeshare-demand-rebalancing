@@ -1,0 +1,12 @@
+dbt-core==1.12.8
+dbt-duckdb==1.11.1
+duckdb==2.0.1
+pandas==3.0.5
+numpy==2.5.3
+scipy==1.18.1
+statsmodels==0.15.0
+scikit-learn==1.10.0
+holidays==0.109
+pyarrow==26.0.1
+matplotlib==3.11.2
+pytest==9.1.1

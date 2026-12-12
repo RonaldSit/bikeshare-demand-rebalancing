@@ -1,0 +1,14 @@
+# data (raw files are GBs; interim parquet and the warehouse are rebuilt by `make all`)
+data/raw/
+data/interim/
+warehouse/*.duckdb
+warehouse/*.wal
+# dbt
+dbt/target/
+dbt/logs/
+dbt/.user.yml
+# python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
