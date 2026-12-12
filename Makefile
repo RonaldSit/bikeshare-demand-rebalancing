@@ -39,6 +39,8 @@ ci:                  ## what GitHub Actions runs: unit tests + full pipeline on 
 	$(MAKE) ingest RAW_DIR=/tmp/bsr-ci/raw INTERIM=/tmp/bsr-ci/interim
 	cd dbt && BIKESHARE_DUCKDB=/tmp/bsr-ci/ci.duckdb dbt build --profiles-dir . --vars '{interim_dir: "/tmp/bsr-ci/interim"}'
 	$(PY) analysis/run_analysis.py --db /tmp/bsr-ci/ci.duckdb --quick --out /tmp/bsr-ci/outputs
+	$(PY) analysis/make_figures.py --out /tmp/bsr-ci/outputs
+	$(PY) dashboard/build_dashboard.py --out /tmp/bsr-ci/outputs --target /tmp/bsr-ci/index.html
 
 clean:
 	rm -rf $(INTERIM) warehouse/*.duckdb dbt/target dbt/logs

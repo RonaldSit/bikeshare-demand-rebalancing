@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bike-share demand forecasting and rebalancing: New York and Toronto</title>
+<style>
+  :root {
+    --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink2: #666666; --grid: #e7e7e7; --axis: #c2c2c2;
+    --s1: #257de0; --s2: #f47230; --s3: #00b894; --ref: #666666; --band: rgba(37,125,224,0.16);
+    --seq-lo: #cce3fd; --seq-hi: #0e3d7e; --good: #006c10; --bad: #c0392b; --border: #e3e3e3;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink2: #9c9c9c; --grid: #303030; --axis: #474747;
+      --s1: #338ced; --s2: #e76624; --s3: #00a888; --ref: #9c9c9c; --band: rgba(51,140,237,0.22);
+      --seq-lo: #1757ac; --seq-hi: #cce3fd; --good: #53c556; --bad: #eb6263; --border: #2a2a2a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1240px; margin: 0 auto; padding: 28px 20px 48px; }
+  h1 { font-size: 24px; margin: 0 0 6px; letter-spacing: -0.01em; }
+  .lede { color: var(--ink2); margin: 0 0 18px; max-width: 880px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin: 0 0 18px; }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--surface); }
+  .seg button { border: 0; background: transparent; color: var(--ink2); padding: 7px 14px; font: inherit; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
+  .seg button:disabled { cursor: not-allowed; opacity: 0.55; }
+  .ctl-label { color: var(--ink2); font-size: 12px; margin-right: 6px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 14px; }
+  .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+  .kpi .v { font-size: 28px; font-weight: 650; letter-spacing: -0.02em; }
+  .kpi .l { color: var(--ink2); font-size: 12.5px; }
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px 10px; min-width: 0; }
+  .card.wide { grid-column: 1 / -1; }
+  .card h2 { font-size: 15px; margin: 0 0 2px; }
+  .card .sub { color: var(--ink2); font-size: 12.5px; margin: 0 0 8px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--ink2); margin: 2px 0 4px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { display: inline-block; width: 16px; height: 0; border-top: 2px solid; }
+  .legend i.box { width: 12px; height: 10px; border: 0; border-radius: 2px; }
+  .chart { width: 100%; position: relative; }
+  svg { display: block; overflow: visible; }
+  svg text { fill: var(--ink2); font-size: 11px; }
+  .gridline { stroke: var(--grid); stroke-width: 1; }
+  .axisline { stroke: var(--axis); stroke-width: 1; }
+  details { margin-top: 6px; font-size: 12.5px; color: var(--ink2); }
+  details summary { cursor: pointer; }
+  table { border-collapse: collapse; width: 100%; margin-top: 6px; font-size: 12.5px; color: var(--ink); }
+  th, td { text-align: right; padding: 4px 8px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--ink2); font-weight: 500; }
+  .tip { position: fixed; pointer-events: none; background: var(--surface); color: var(--ink); border: 1px solid var(--border);
+         border-radius: 8px; padding: 8px 10px; font-size: 12px; box-shadow: 0 4px 16px rgba(0,0,0,0.14); z-index: 10; display: none; min-width: 150px; }
+  .tip .h { color: var(--ink2); margin-bottom: 4px; }
+  .tip .r { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+  .tip .r b { font-weight: 650; }
+  .tip .r span { display: inline-flex; align-items: center; gap: 6px; color: var(--ink2); }
+  .tip .r i { display: inline-block; width: 12px; border-top: 2px solid; }
+  .note { color: var(--ink2); font-size: 12.5px; margin-top: 18px; max-width: 900px; }
+  .pending { background: var(--surface); border: 1px dashed var(--axis); border-radius: 10px; padding: 14px 16px; color: var(--ink2); margin-bottom: 14px; display: none; }
+  @media (max-width: 820px) { .grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Bike-share demand forecasting and rebalancing</h1>
+  <p class="lede" id="lede"></p>
+  <div class="controls">
+    <div><span class="ctl-label">City</span><div class="seg" id="city-seg" role="group" aria-label="City"></div></div>
+    <div><span class="ctl-label">Plan for</span><div class="seg" id="target-seg" role="group" aria-label="Rebalancing target">
+      <button data-t="bikes" aria-pressed="true">Bikes (empty-station risk)</button>
+      <button data-t="docks" aria-pressed="false">Docks (full-station risk)</button>
+    </div></div>
+  </div>
+  <div class="pending" id="pending"></div>
+  <section class="kpis" id="kpis" aria-label="Headline numbers"></section>
+  <section class="grid">
+    <div class="card wide">
+      <h2 id="curve-title">Shortfall at each overnight budget</h2>
+      <p class="sub" id="curve-sub"></p>
+      <div class="legend" id="curve-legend"></div>
+      <div class="chart" id="curve"></div>
+      <details><summary>Show as table</summary><div id="curve-table"></div></details>
+    </div>
+    <div class="card">
+      <h2>Daily shortfall in the test months</h2>
+      <p class="sub">Departures (or arrivals) the 04:00 plan could not cover, summed over stations, at today's budget</p>
+      <div class="legend" id="daily-legend"></div>
+      <div class="chart" id="daily"></div>
+    </div>
+    <div class="card">
+      <h2>Where the gain comes from</h2>
+      <p class="sub">Reduction in shortfall vs the static plan, by station activity tier</p>
+      <div class="chart" id="tier"></div>
+      <details><summary>Show as table</summary><div id="tier-table"></div></details>
+    </div>
+    <div class="card wide">
+      <h2 id="week-title">Hourly forecast for the busiest station, one summer week</h2>
+      <p class="sub">Day-ahead forecast with its 80% prediction interval, against what happened and the same hour a week earlier</p>
+      <div class="legend" id="week-legend"></div>
+      <div class="chart" id="week"></div>
+    </div>
+    <div class="card">
+      <h2>Hourly forecast error by model</h2>
+      <p class="sub">WAPE on held-out months, top 100 stations, lower is better</p>
+      <div class="chart" id="wape"></div>
+      <details><summary>Show as table</summary><div id="wape-table"></div></details>
+    </div>
+    <div class="card">
+      <h2>Rain and daily trips</h2>
+      <p class="sub">Change vs a dry day, holding weekday, month and temperature fixed (negative binomial, 95% CI)</p>
+      <div class="legend" id="rain-legend"></div>
+      <div class="chart" id="rain"></div>
+      <details><summary>Show as table</summary><div id="rain-table"></div></details>
+    </div>
+    <div class="card wide">
+      <h2>Stations in the plan</h2>
+      <p class="sub" id="map-sub"></p>
+      <div class="legend" id="map-legend"></div>
+      <div class="chart" id="map"></div>
+    </div>
+    <div class="card wide" id="compare-card" style="display:none">
+      <h2>The two cities side by side</h2>
+      <p class="sub">Same pipeline, same model, same test months</p>
+      <div id="compare"></div>
+    </div>
+  </section>
+  <p class="note" id="method"></p>
+</main>
+<div class="tip" id="tip" role="tooltip"></div>
+<script>
+const DATA = /*__DATA__*/null;
+const NS = "http://www.w3.org/2000/svg";
+const CITY_NAMES = { nyc: "New York", toronto: "Toronto" };
+const POLICIES = [
+  { key: "forecast_distribution", name: "Forecast, allocated by distribution", color: "--s1" },
+  { key: "static", name: "Static plan (same weekday, last 4 weeks)", color: "--s2" },
+  { key: "forecast_mean", name: "Forecast, allocated by mean", color: "--s3" },
+  { key: "oracle", name: "Perfect hindsight (lower bound)", color: "--ref", dash: "5 4" },
+];
+const state = { city: Object.keys(DATA.cities)[0], target: "bikes" };
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const fmt = {
+  int: (v) => Math.round(v).toLocaleString("en-US"),
+  pct: (v, d = 0) => (v * 100).toFixed(d) + "%",
+  sgn: (v, d = 0) => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v * 100).toFixed(d) + "%",
+};
+
+function el(tag, attrs = {}, parent) {
+  const n = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+  if (parent) parent.appendChild(n);
+  return n;
+}
+function html(tag, text, parent, cls) {
+  const n = document.createElement(tag);
+  if (text != null) n.textContent = text;
+  if (cls) n.className = cls;
+  if (parent) parent.appendChild(n);
+  return n;
+}
+function scale(d0, d1, r0, r1) { const k = (r1 - r0) / ((d1 - d0) || 1); const f = (v) => r0 + (v - d0) * k; f.inv = (p) => d0 + (p - r0) / k; return f; }
+function niceTicks(lo, hi, n = 5) {
+  const span = hi - lo || 1, step0 = span / n, mag = Math.pow(10, Math.floor(Math.log10(step0)));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => span / s <= n) || 10 * mag;
+  const out = []; for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(+v.toFixed(10));
+  return out;
+}
+function compact(v) { const a = Math.abs(v); return a >= 1e6 ? (v / 1e6).toFixed(1) + "M" : a >= 1e3 ? (v / 1e3).toFixed(a >= 1e4 ? 0 : 1) + "k" : String(Math.round(v * 10) / 10); }
+
+// ---------- tooltip ----------
+const tip = document.getElementById("tip");
+function showTip(evt, head, rows) {
+  tip.replaceChildren();
+  html("div", head, tip, "h");
+  for (const r of rows) {
+    const row = html("div", null, tip, "r");
+    const lab = html("span", null, row);
+    if (r.color) { const i = html("i", null, lab); i.style.borderColor = r.color; if (r.dash) i.style.borderTopStyle = "dashed"; }
+    lab.appendChild(document.createTextNode(r.name));
+    html("b", r.value, row);
+  }
+  tip.style.display = "block";
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  let x = evt.clientX + 14, y = evt.clientY + 14;
+  if (x + w > innerWidth - 8) x = evt.clientX - w - 14;
+  if (y + h > innerHeight - 8) y = evt.clientY - h - 14;
+  tip.style.left = x + "px"; tip.style.top = y + "px";
+}
+function hideTip() { tip.style.display = "none"; }
+
+function legend(id, items) {
+  const box = document.getElementById(id); box.replaceChildren();
+  for (const it of items) {
+    const s = html("span", null, box); const i = html("i", null, s);
+    if (it.box) { i.className = "box"; i.style.background = it.color; } else { i.style.borderColor = it.color; if (it.dash) i.style.borderTopStyle = "dashed"; }
+    s.appendChild(document.createTextNode(it.name));
+  }
+}
+function table(id, headers, rows) {
+  const box = document.getElementById(id); box.replaceChildren();
+  const t = html("table", null, box); const tr = html("tr", null, html("thead", null, t));
+  headers.forEach((h) => html("th", h, tr));
+  const tb = html("tbody", null, t);
+  rows.forEach((r) => { const row = html("tr", null, tb); r.forEach((c) => html("td", c, row)); });
+}
+
+// ---------- line chart with crosshair ----------
+function lineChart(id, o) {
+  const box = document.getElementById(id); box.replaceChildren();
+  const W = box.clientWidth || 600, H = o.height || 280, m = { l: 52, r: 16, t: 10, b: 34 };
+  const svg = el("svg", { width: W, height: H, role: "img", "aria-label": o.aria }, box);
+  const xs = o.xs; const all = o.series.flatMap((s) => s.values).concat(o.band ? o.band.hi : []).filter(Number.isFinite);
+  const ymax = Math.max(...all) * 1.05, ymin = 0;
+  const x = scale(xs[0], xs[xs.length - 1], m.l, W - m.r), y = scale(ymin, ymax, H - m.b, m.t);
+  for (const t of niceTicks(ymin, ymax, 5)) {
+    el("line", { x1: m.l, x2: W - m.r, y1: y(t), y2: y(t), class: "gridline" }, svg);
+    el("text", { x: m.l - 6, y: y(t) + 4, "text-anchor": "end" }, svg).textContent = o.yFmt ? o.yFmt(t) : compact(t);
+  }
+  el("line", { x1: m.l, x2: W - m.r, y1: y(0), y2: y(0), class: "axisline" }, svg);
+  const xt = o.xTicks || niceTicks(xs[0], xs[xs.length - 1], Math.max(3, Math.floor(W / 110)));
+  for (const t of xt) el("text", { x: x(t), y: H - m.b + 16, "text-anchor": "middle" }, svg).textContent = o.xFmt(t);
+  if (o.xLabel) el("text", { x: (m.l + W - m.r) / 2, y: H - 2, "text-anchor": "middle" }, svg).textContent = o.xLabel;
+  if (o.band) {
+    let d = xs.map((v, i) => `${i ? "L" : "M"}${x(v)},${y(o.band.hi[i])}`).join("");
+    d += xs.slice().reverse().map((v, j) => `L${x(v)},${y(o.band.lo[xs.length - 1 - j])}`).join("") + "Z";
+    el("path", { d, fill: css("--band"), stroke: "none" }, svg);
+  }
+  for (const s of o.series) {
+    const d = xs.map((v, i) => Number.isFinite(s.values[i]) ? `${i && Number.isFinite(s.values[i - 1]) ? "L" : "M"}${x(v)},${y(s.values[i])}` : "").join("");
+    el("path", { d, fill: "none", stroke: css(s.color), "stroke-width": s.width || 2, "stroke-dasharray": s.dash || "none",
+      "stroke-linejoin": "round", "stroke-linecap": "round" }, svg);
+    if (s.markers) xs.forEach((v, i) => el("circle", { cx: x(v), cy: y(s.values[i]), r: 3.5, fill: css(s.color), stroke: css("--surface"), "stroke-width": 2 }, svg));
+  }
+  if (o.marker != null) el("line", { x1: x(o.marker), x2: x(o.marker), y1: m.t, y2: H - m.b, stroke: css("--axis"), "stroke-dasharray": "2 3" }, svg);
+  const hair = el("line", { y1: m.t, y2: H - m.b, stroke: css("--ink2"), "stroke-width": 1, visibility: "hidden" }, svg);
+  const hit = el("rect", { x: m.l, y: m.t, width: W - m.l - m.r, height: H - m.t - m.b, fill: "transparent", tabindex: 0 }, svg);
+  const at = (i, evt) => {
+    hair.setAttribute("x1", x(xs[i])); hair.setAttribute("x2", x(xs[i])); hair.setAttribute("visibility", "visible");
+    const rows = o.series.map((s) => ({ name: s.name, color: css(s.color), dash: s.dash, value: o.vFmt(s.values[i]) }));
+    if (o.band) rows.push({ name: "80% interval", value: `${o.vFmt(o.band.lo[i])} to ${o.vFmt(o.band.hi[i])}` });
+    showTip(evt, o.tipHead(xs[i], i), rows);
+  };
+  const near = (px) => { const v = x.inv(px); let b = 0; xs.forEach((t, i) => { if (Math.abs(t - v) < Math.abs(xs[b] - v)) b = i; }); return b; };
+  hit.addEventListener("pointermove", (e) => { const r = svg.getBoundingClientRect(); at(near(e.clientX - r.left), e); });
+  hit.addEventListener("pointerleave", () => { hair.setAttribute("visibility", "hidden"); hideTip(); });
+  hit.addEventListener("focus", () => { const r = svg.getBoundingClientRect(); at(xs.length - 1, { clientX: r.right - 40, clientY: r.top + 40 }); });
+  hit.addEventListener("blur", () => { hair.setAttribute("visibility", "hidden"); hideTip(); });
+}
+
+// ---------- horizontal bars ----------
+function hbars(id, rows, o) {
+  const box = document.getElementById(id); box.replaceChildren();
+  const W = box.clientWidth || 500, bh = 22, gap = 10, m = { l: o.labelW || 180, r: 56, t: 4, b: 22 };
+  const H = m.t + m.b + rows.length * (bh + gap);
+  const svg = el("svg", { width: W, height: H, role: "img", "aria-label": o.aria }, box);
+  const vmax = Math.max(...rows.map((r) => r.value)) * 1.08;
+  const x = scale(0, vmax, m.l, W - m.r);
+  for (const t of niceTicks(0, vmax, 4)) {
+    el("line", { x1: x(t), x2: x(t), y1: m.t, y2: H - m.b, class: "gridline" }, svg);
+    el("text", { x: x(t), y: H - 6, "text-anchor": "middle" }, svg).textContent = o.tickFmt(t);
+  }
+  rows.forEach((r, i) => {
+    const yy = m.t + i * (bh + gap);
+    el("text", { x: m.l - 8, y: yy + bh / 2 + 4, "text-anchor": "end", style: r.strong ? "fill:var(--ink);font-weight:600" : "" }, svg).textContent = r.label;
+    const w = Math.max(2, x(r.value) - m.l);
+    const bar = el("path", { d: `M${m.l},${yy}h${w - 4}a4,4 0 0 1 4,4v${bh - 8}a4,4 0 0 1 -4,4h${-(w - 4)}Z`, fill: css(r.color) }, svg);
+    el("text", { x: m.l + w + 6, y: yy + bh / 2 + 4, style: "fill:var(--ink)" }, svg).textContent = o.valFmt(r.value);
+    const hit = el("rect", { x: 0, y: yy - gap / 2, width: W, height: bh + gap, fill: "transparent", tabindex: 0 }, svg);
+    const on = (e) => { bar.setAttribute("opacity", 0.8); showTip(e, r.label, r.tip); };
+    hit.addEventListener("pointermove", on);
+    hit.addEventListener("focus", () => { const b = hit.getBoundingClientRect(); on({ clientX: b.left + W / 2, clientY: b.top }); });
+    const off = () => { bar.setAttribute("opacity", 1); hideTip(); };
+    hit.addEventListener("pointerleave", off); hit.addEventListener("blur", off);
+  });
+}
+
+// ---------- render ----------
+function render() {
+  const C = DATA.cities[state.city], T = state.target === "bikes" ? C.bikes : C.docks;
+  const tname = state.target === "bikes" ? "bikes" : "docks";
+  const missWord = state.target === "bikes" ? "departures that find no bike" : "arrivals that find no dock";
+  const red = T.reduction_vs_static.forecast_distribution;
+  const H = C.hourly, Wg = C.weather;
+  const cityName = CITY_NAMES[state.city];
+
+  document.getElementById("lede").textContent =
+    `${DATA.year} trip data from Citi Bike (New York) and Bike Share Toronto, with NOAA weather. A day-ahead model forecasts each station's ` +
+    `need for bikes and docks, and a 04:00 plan positions them. Every number below comes from months the model never saw.`;
+  const pend = document.getElementById("pending");
+  if (!DATA.cities.toronto) {
+    pend.style.display = "block";
+    pend.textContent = "Toronto: the pipeline, tests and models run on Toronto's file layout, but Toronto's 2024 ridership file was not in this build. " +
+      "Run `make data` with access to open.toronto.ca and `make all` to add it.";
+  }
+
+  // KPIs
+  const k = document.getElementById("kpis"); k.replaceChildren();
+  const kpi = (v, l) => { const d = html("div", null, k, "kpi"); html("div", v, d, "v"); html("div", l, d, "l"); };
+  kpi(fmt.pct(red.point), `fewer ${missWord} than the static plan with the same number of ${tname} (95% CI ${fmt.pct(red.ci_low)} to ${fmt.pct(red.ci_high)})`);
+  if (T.budget_needed_for_static_service != null)
+    kpi(fmt.int(T.bikes_saved_per_day_at_same_service ?? T.units_saved_per_day_at_same_service ?? 0),
+      `${tname} a day the plan could reposition less and still match the static plan's service (${fmt.pct(1 - T.budget_needed_for_static_service)} of the budget)`);
+  kpi(fmt.pct(H.gbm_wape_gain_vs_best_baseline), `lower hourly forecast error than the best simple baseline (WAPE ${fmt.pct(H.metrics.pred_gbm.wape)} vs ${fmt.pct(H.metrics[H.best_baseline].wape)})`);
+  kpi(fmt.sgn(Wg.effects.rain_heavy.pct), `daily trips on a heavy-rain day (over 15 mm) vs a dry one, ${Wg.effects.rain_heavy.days} such days`);
+
+  // Budget curves
+  const curves = C.curves.filter((r) => r.target === (state.target === "bikes" ? "bikes_needed" : "docks_needed"));
+  const levels = [...new Set(curves.map((r) => r.level))].sort((a, b) => a - b);
+  const val = (p, l) => (curves.find((r) => r.policy === p && r.level === l) || {}).shortfall;
+  document.getElementById("curve-title").textContent = `${cityName}: shortfall at each overnight ${tname} budget`;
+  document.getElementById("curve-sub").textContent =
+    `${missWord[0].toUpperCase() + missWord.slice(1)}, per day. 100% is the number of ${tname} the static plan positions today. ` +
+    `${T.stations.toLocaleString()} stations, ${T.test_days} test days.`;
+  legend("curve-legend", POLICIES.map((p) => ({ name: p.name, color: css(p.color), dash: p.dash })));
+  lineChart("curve", {
+    xs: levels, series: POLICIES.map((p) => ({ name: p.name, color: p.color, dash: p.dash, markers: p.key !== "oracle", values: levels.map((l) => val(p.key, l)) })),
+    xFmt: (v) => Math.round(v * 100) + "%", vFmt: (v) => fmt.int(v) + " a day", xTicks: levels.filter((_, i) => i % 2 === 0),
+    tipHead: (v) => `Budget ${Math.round(v * 100)}% of today's`, marker: 1.0, height: 300,
+    xLabel: `${tname[0].toUpperCase() + tname.slice(1)} positioned at 04:00, % of the static plan's total`, aria: "Shortfall by budget for each policy",
+  });
+  table("curve-table", ["Budget"].concat(POLICIES.map((p) => p.name)), levels.map((l) => [Math.round(l * 100) + "%"].concat(POLICIES.map((p) => fmt.int(val(p.key, l))))));
+
+  // Daily shortfall
+  const daily = C.daily.filter((r) => r.target === (state.target === "bikes" ? "bikes_needed" : "docks_needed"));
+  const dx = daily.map((_, i) => i);
+  const dpol = POLICIES.filter((p) => p.key !== "forecast_mean");
+  legend("daily-legend", dpol.map((p) => ({ name: p.name, color: css(p.color), dash: p.dash })));
+  lineChart("daily", {
+    xs: dx, series: dpol.map((p) => ({ name: p.name, color: p.color, dash: p.dash, width: 1.6, values: daily.map((r) => r[p.key]) })),
+    xTicks: dx.filter((i) => daily[i].op_date.slice(8, 10) === "01"),
+    xFmt: (i) => new Date(daily[i].op_date + "T12:00").toLocaleDateString("en-US", { month: "short" }),
+    vFmt: (v) => fmt.int(v), tipHead: (i) => new Date(daily[i].op_date + "T12:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }),
+    aria: "Daily shortfall over the test months", height: 240,
+  });
+
+  // Tiers
+  const tiers = ["busiest quarter", "middle half", "quietest quarter"].filter((t) => T.by_tier[t]);
+  hbars("tier", tiers.map((t) => ({ label: t[0].toUpperCase() + t.slice(1), value: Math.max(0, T.by_tier[t].reduction), color: "--s1",
+    tip: [{ name: "Reduction", value: fmt.pct(T.by_tier[t].reduction, 1) }, { name: "Static shortfall", value: fmt.int(T.by_tier[t].static) },
+          { name: "Forecast shortfall", value: fmt.int(T.by_tier[t].forecast) }] })),
+    { labelW: 120, tickFmt: (v) => fmt.pct(v), valFmt: (v) => fmt.pct(v), aria: "Reduction by station tier" });
+  table("tier-table", ["Tier", "Static shortfall", "Forecast shortfall", "Reduction"],
+    tiers.map((t) => [t, fmt.int(T.by_tier[t].static), fmt.int(T.by_tier[t].forecast), fmt.pct(T.by_tier[t].reduction, 1)]));
+
+  // Example week
+  const wk = C.week, wx = wk.map((_, i) => i);
+  const wser = [
+    { name: "Day-ahead forecast", color: "--s1", values: wk.map((r) => r.pred_gbm) },
+    { name: "Same hour last week", color: "--s2", dash: "5 4", width: 1.4, values: wk.map((r) => r.pred_seasonal_naive) },
+    { name: "Actual departures", color: "--ink", width: 1.4, values: wk.map((r) => r.departures) },
+  ];
+  legend("week-legend", wser.map((s) => ({ name: s.name, color: css(s.color), dash: s.dash })).concat([{ name: "80% interval", color: css("--band"), box: true }]));
+  const wdate = (i) => new Date(wk[i].ts_hour.replace("Z", ""));
+  lineChart("week", {
+    xs: wx, series: wser, band: { lo: wk.map((r) => r.pi_lo), hi: wk.map((r) => r.pi_hi) },
+    xTicks: wx.filter((i) => wdate(i).getHours() === 0),
+    xFmt: (i) => wdate(i).toLocaleDateString("en-US", { weekday: "short", day: "numeric" }),
+    vFmt: (v) => (Math.round(v * 10) / 10).toString(), tipHead: (i) => wdate(i).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric" }),
+    aria: "Hourly forecast for one week", height: 260,
+  });
+
+  // WAPE bars
+  const names = { pred_gbm: "Gradient boosting with weather", pred_gbm_noweather: "Same model, no weather", pred_mean7: "Same hour, last 7 days",
+    pred_yesterday: "Same hour yesterday", pred_seasonal_naive: "Same hour last week", pred_profile: "Station's usual hour profile" };
+  const order = Object.keys(names).filter((k) => H.metrics[k]).sort((a, b) => H.metrics[a].wape - H.metrics[b].wape);
+  hbars("wape", order.map((k) => ({ label: names[k], value: H.metrics[k].wape, strong: k === "pred_gbm", color: k === "pred_gbm" ? "--s1" : k === "pred_gbm_noweather" ? "--s3" : "--s2",
+    tip: [{ name: "WAPE", value: fmt.pct(H.metrics[k].wape, 1) }, { name: "MAE, trips/hour", value: H.metrics[k].mae.toFixed(2) },
+          k === "pred_gbm" ? { name: "Test hours", value: fmt.int(H.n_test_hours) } :
+          { name: "Diebold-Mariano p vs model", value: H.diebold_mariano_vs_gbm[k].p_value < 0.001 ? "< 0.001" : H.diebold_mariano_vs_gbm[k].p_value.toFixed(3) }] })),
+    { labelW: 190, tickFmt: (v) => fmt.pct(v), valFmt: (v) => fmt.pct(v, 1), aria: "Forecast error by model" });
+  table("wape-table", ["Model", "WAPE", "MAE", "RMSE"], order.map((k) => [names[k], fmt.pct(H.metrics[k].wape, 1), H.metrics[k].mae.toFixed(2), H.metrics[k].rmse.toFixed(2)]));
+
+  // Rain effects, both cities
+  rainChart();
+
+  // Map
+  mapChart(C);
+
+  // Comparison
+  const cc = document.getElementById("compare-card");
+  if (Object.keys(DATA.cities).length > 1) { cc.style.display = "block"; compareTable(); } else cc.style.display = "none";
+
+  document.getElementById("method").textContent =
+    "Method: rolling-origin backtest by month (train on every earlier month, test on the next). Station-day need is the largest running " +
+    "deficit of bikes (or docks) from 04:00, so it counts what a station must hold at the start of the day to never run out. The plan " +
+    "spreads a fixed overnight budget across stations from each model's negative-binomial forecast; the static plan is each station's " +
+    "average need on the same weekday over the past four weeks. Intervals come from a moving-block bootstrap over test days.";
+}
+
+function rainChart() {
+  const box = document.getElementById("rain"); box.replaceChildren();
+  const cities = Object.keys(DATA.cities), cols = { nyc: "--s1", toronto: "--s2" };
+  const levels = [["rain_light", "Light rain, 0.5 to 5 mm"], ["rain_moderate", "Moderate, 5 to 15 mm"], ["rain_heavy", "Heavy, over 15 mm"]];
+  legend("rain-legend", cities.map((c) => ({ name: CITY_NAMES[c], color: css(cols[c]) })));
+  const W = box.clientWidth || 500, Hh = 230, m = { l: 52, r: 12, t: 10, b: 30 };
+  const svg = el("svg", { width: W, height: Hh, role: "img", "aria-label": "Rain effect on daily trips" }, box);
+  const lo = Math.min(...cities.flatMap((c) => levels.map(([k]) => DATA.cities[c].weather.effects[k].ci_low))) * 1.1;
+  const y = scale(lo, 0.05, Hh - m.b, m.t), band = (W - m.l - m.r) / levels.length;
+  for (const t of niceTicks(lo, 0.05, 5)) {
+    el("line", { x1: m.l, x2: W - m.r, y1: y(t), y2: y(t), class: t === 0 ? "axisline" : "gridline" }, svg);
+    el("text", { x: m.l - 6, y: y(t) + 4, "text-anchor": "end" }, svg).textContent = fmt.sgn(t);
+  }
+  const rows = [];
+  levels.forEach(([k, lab], i) => {
+    el("text", { x: m.l + band * (i + 0.5), y: Hh - 8, "text-anchor": "middle" }, svg).textContent = lab;
+    cities.forEach((c, j) => {
+      const e = DATA.cities[c].weather.effects[k], cx = m.l + band * (i + 0.5) + (j - (cities.length - 1) / 2) * 22;
+      el("line", { x1: cx, x2: cx, y1: y(e.ci_low), y2: y(e.ci_high), stroke: css(cols[c]), "stroke-width": 2, "stroke-linecap": "round" }, svg);
+      const dot = el("circle", { cx, cy: y(e.pct), r: 5, fill: css(cols[c]), stroke: css("--surface"), "stroke-width": 2 }, svg);
+      const hit = el("rect", { x: cx - 12, y: m.t, width: 24, height: Hh - m.t - m.b, fill: "transparent", tabindex: 0 }, svg);
+      const on = (ev) => { dot.setAttribute("r", 6.5); showTip(ev, `${CITY_NAMES[c]}, ${lab.toLowerCase()}`, [
+        { name: "Effect", value: fmt.sgn(e.pct, 1) }, { name: "95% CI", value: `${fmt.sgn(e.ci_low)} to ${fmt.sgn(e.ci_high)}` }, { name: "Days", value: String(e.days) }]); };
+      const off = () => { dot.setAttribute("r", 5); hideTip(); };
+      hit.addEventListener("pointermove", on); hit.addEventListener("pointerleave", off);
+      hit.addEventListener("focus", () => { const b = hit.getBoundingClientRect(); on({ clientX: b.right, clientY: b.top + 40 }); }); hit.addEventListener("blur", off);
+      rows.push([`${CITY_NAMES[c]}: ${lab}`, fmt.sgn(e.pct, 1), `${fmt.sgn(e.ci_low)} to ${fmt.sgn(e.ci_high)}`, String(e.days)]);
+    });
+  });
+  table("rain-table", ["Rain level", "Effect", "95% CI", "Days"], rows);
+}
+
+function mapChart(C) {
+  const box = document.getElementById("map"); box.replaceChildren();
+  const st = C.stations.filter((s) => Number.isFinite(s.lat) && Number.isFinite(s.lng));
+  document.getElementById("map-sub").textContent =
+    `Each dot is a modelled station, placed by its coordinates and shaded by average daily need for ${state.target === "bikes" ? "bikes" : "docks"} at 04:00 in the test months. ` +
+    `Hover for the plan the static rule and the forecast would set.`;
+  if (st.length < 2) {
+    document.getElementById("map-legend").replaceChildren();
+    html("p", "This city's trip files carry no station coordinates, so there is no map. Station-level numbers are in outputs/station_plan_summary.csv.", box, "sub");
+    return;
+  }
+  legend("map-legend", [{ name: "Low need", color: css("--seq-lo"), box: true }, { name: "High need", color: css("--seq-hi"), box: true }]);
+  const lat0 = st.reduce((a, s) => a + s.lat, 0) / st.length, kx = Math.cos(lat0 * Math.PI / 180);
+  const xs = st.map((s) => s.lng * kx), ys = st.map((s) => s.lat);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const W = box.clientWidth || 900, Hm = Math.min(560, Math.max(320, W * (y1 - y0) / (x1 - x0)));
+  const s = Math.min((W - 20) / (x1 - x0), (Hm - 20) / (y1 - y0));
+  const ox = (W - s * (x1 - x0)) / 2, oy = (Hm - s * (y1 - y0)) / 2;
+  const px = (i) => ox + (xs[i] - x0) * s, py = (i) => Hm - oy - (ys[i] - y0) * s;
+  const svg = el("svg", { width: W, height: Hm, role: "img", "aria-label": "Station map" }, box);
+  const needs = st.map((d) => d.need_mean).sort((a, b) => a - b), cap = needs[Math.floor(needs.length * 0.97)] || 1;
+  const lo = hex(css("--seq-lo")), hi = hex(css("--seq-hi"));
+  const col = (v) => { const t = Math.min(1, v / cap); return `rgb(${lo.map((c, k) => Math.round(c + (hi[k] - c) * t)).join(",")})`; };
+  const order = st.map((_, i) => i).sort((a, b) => st[a].need_mean - st[b].need_mean);
+  for (const i of order) el("circle", { cx: px(i), cy: py(i), r: 3.2, fill: col(st[i].need_mean) }, svg);
+  const ring = el("circle", { r: 7, fill: "none", stroke: css("--ink"), "stroke-width": 1.5, visibility: "hidden" }, svg);
+  const hit = el("rect", { x: 0, y: 0, width: W, height: Hm, fill: "transparent" }, svg);
+  hit.addEventListener("pointermove", (e) => {
+    const r = svg.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+    let b = -1, bd = 24 * 24; st.forEach((_, i) => { const d = (px(i) - mx) ** 2 + (py(i) - my) ** 2; if (d < bd) { bd = d; b = i; } });
+    if (b < 0) { ring.setAttribute("visibility", "hidden"); hideTip(); return; }
+    ring.setAttribute("cx", px(b)); ring.setAttribute("cy", py(b)); ring.setAttribute("visibility", "visible");
+    const d = st[b];
+    showTip(e, d.station_name, [{ name: "Average need", value: d.need_mean.toFixed(1) }, { name: "Static plan", value: d.static_mean.toFixed(1) },
+      { name: "Forecast mean", value: d.mu_mean.toFixed(1) }, { name: "Activity", value: d.activity_tier }]);
+  });
+  hit.addEventListener("pointerleave", () => { ring.setAttribute("visibility", "hidden"); hideTip(); });
+}
+function hex(c) { const m = c.replace("#", ""); return [0, 2, 4].map((i) => parseInt(m.slice(i, i + 2), 16)); }
+
+function compareTable() {
+  const cs = Object.keys(DATA.cities), g = (c) => DATA.cities[c];
+  const rows = [
+    ["Trips in the year", (c) => fmt.int(g(c).profile.trips_year)],
+    ["Stations modelled", (c) => fmt.int(g(c).profile.stations_modelled)],
+    ["Busiest month vs quietest, trips/day", (c) => g(c).profile.peak_to_low_ratio.toFixed(1) + "x"],
+    ["Bikes to pre-position per day", (c) => fmt.int(g(c).profile.bikes_needed_per_day)],
+    ["Hourly WAPE, model vs best baseline", (c) => `${fmt.pct(g(c).hourly.metrics.pred_gbm.wape)} vs ${fmt.pct(g(c).hourly.metrics[g(c).hourly.best_baseline].wape)}`],
+    ["Bike shortfall cut vs static plan", (c) => { const r = g(c).bikes.reduction_vs_static.forecast_distribution; return `${fmt.pct(r.point)} (${fmt.pct(r.ci_low)} to ${fmt.pct(r.ci_high)})`; }],
+    ["Dock shortfall cut vs static plan", (c) => { const r = g(c).docks.reduction_vs_static.forecast_distribution; return `${fmt.pct(r.point)} (${fmt.pct(r.ci_low)} to ${fmt.pct(r.ci_high)})`; }],
+    ["Heavy rain effect on daily trips", (c) => fmt.sgn(g(c).weather.effects.rain_heavy.pct)],
+    ["Daily trips at 5°C vs 22°C", (c) => fmt.pct(g(c).weather.effects.temp_5_vs_22.ratio)],
+  ];
+  table("compare", [""].concat(cs.map((c) => CITY_NAMES[c])), rows.map(([l, f]) => [l].concat(cs.map(f))));
+}
+
+// controls
+const seg = document.getElementById("city-seg");
+for (const c of ["nyc", "toronto"]) {
+  const b = html("button", DATA.cities[c] ? CITY_NAMES[c] : CITY_NAMES[c] + " (data pending)", seg);
+  b.dataset.c = c; b.disabled = !DATA.cities[c]; b.setAttribute("aria-pressed", String(c === state.city));
+  b.addEventListener("click", () => { state.city = c; seg.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.c === c))); render(); });
+}
+document.querySelectorAll("#target-seg button").forEach((b) => b.addEventListener("click", () => {
+  state.target = b.dataset.t; document.querySelectorAll("#target-seg button").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); render();
+}));
+let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(render, 150); });
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
+render();
+</script>
+</body>
+</html>
